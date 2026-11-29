@@ -7,6 +7,20 @@
 </style></head><body><main>
 <div class="pill">VIDNEST 2.0 • SCRIPT STUDIO</div><h1>Turn your script into a video.</h1><p class="muted">Scenes, custom visuals, narration and captions — build a Short or a full-format video. Your script stays in this browser.</p>
 <p><a href="vidnest-2.0.html">← Back to VidNest 2.0</a> · <a href="index.html">Home</a></p>
+<section class="card" id="freeAiVideo">
+<h2>Free AI video generation</h2>
+<p class="muted">Generate real moving AI clips with the free Agnes Video service, then download the clip and bring it back here to review. It requires a free Agnes API key; its shared generation queue can be busy, so availability is not guaranteed.</p>
+<div class="row"><a class="primary" style="display:block;text-align:center;padding:11px;border-radius:10px;text-decoration:none;color:#17200b;font-weight:800" href="https://video.lichuanyang.top/studio" target="_blank" rel="noopener">Open free AI video generator ↗</a><a class="secondary" style="display:block;text-align:center;padding:11px;border-radius:10px;text-decoration:none" href="https://platform.agnes-ai.com" target="_blank" rel="noopener">Get free API key ↗</a></div>
+<p class="small">For portrait Shorts, the provider documents a rotation issue on its 9:16 model output. Use its 3:4 option where available, or check orientation after downloading. Check the provider's current terms before commercial use.</p>
+</section>
+<section class="card" id="videoCheck">
+<h2>Finished video — playback check</h2>
+<p class="muted">Import the video you generated to check picture, sound, seeking and playback before publishing.</p>
+<label>Select a video file<input id="finishedVideoFile" type="file" accept="video/*"></label>
+<video id="finishedVideo" controls playsinline preload="metadata" style="display:none;width:100%;max-height:70vh;background:#000;border-radius:12px;margin-top:12px"></video>
+<div class="row"><button id="checkVideo" class="secondary" disabled>Run playback checks</button><a id="downloadFinishedVideo" class="secondary" style="display:none;text-align:center;padding:10px;border-radius:10px;text-decoration:none" download="vidnest-finished-video.webm">Download selected video</a></div>
+<p id="videoCheckStatus" class="status" aria-live="polite">No video selected yet.</p>
+</section>
 <section class="card"><h2>1. Your script</h2><label>Paste or write your script<textarea id="script" placeholder="Write your story, fact, explainer or narration here..."></textarea></label><div class="row"><label>Video format<select id="format"><option value="portrait">9:16 Shorts / Reels</option><option value="landscape">16:9 YouTube</option><option value="square">1:1 Square</option></select></label><label>Scene duration (seconds)<input id="dur" type="number" value="5" min="2" max="20"></label><label>Caption style<select id="style"><option value="bold">Bold highlight</option><option value="clean">Clean subtitles</option><option value="boxed">Boxed captions</option><option value="none">No captions</option></select></label></div><div class="row"><button class="primary" id="split">Build scenes from script</button><button class="secondary" id="clear">Clear script</button></div><p class="small">Scenes split at sentence breaks. Edit, reorder, merge or delete them. Add your own image per scene, or use animated backgrounds.</p></section>
 <div class="grid"><div><section class="card"><h2>2. Edit your scenes</h2><div id="scenes"></div><div class="row"><button id="add" class="secondary">+ Add scene</button><button id="preview" class="secondary">Preview video</button></div></section><section class="card"><h2>3. Narration and export</h2><div class="row"><label>Voiceover source<select id="voiceMode"><option value="browser">Free browser narration (preview)</option></select></label></div><div class="row"><label>AI visual style<select id="imageStyle"><option value="3d" selected>Stylized 3D storytelling (characters & cinematic scenes)</option><option value="cinematic">Cinematic realistic</option><option value="horror">Horror / dark cinematic</option><option value="anime">Anime</option><option value="illustration">Digital illustration</option><option value="photorealistic">Photorealistic</option></select></label></div><div class="row"><button id="generateAll" class="primary">✨ Generate Entire Video</button><button id="generateImages" class="secondary">Generate scene images</button></div><div class="row"><label>Narration voice<select id="voiceSelect"><option value="">Loading browser voices…</option></select></label><label>Speaking speed<input id="voiceRate" type="range" min="0.75" max="1.25" step="0.05" value="1"></label><label>Voice pitch<input id="voicePitch" type="range" min="0.75" max="1.25" step="0.05" value="1"></label><label>Voice volume<input id="voiceVolume" type="range" min="0.2" max="1" step="0.05" value="1"></label></div><div class="row"><label>OpenAI API key (AI narration; billed by API usage)<input id="ttsKey" type="password" autocomplete="off" placeholder="Paste API key (not saved)"></label><label>AI voice<select id="aiVoice"><option value="coral">Coral</option><option value="alloy">Alloy</option><option value="ash">Ash</option><option value="echo">Echo</option><option value="fable">Fable</option><option value="nova">Nova</option><option value="onyx">Onyx</option><option value="sage">Sage</option><option value="shimmer">Shimmer</option></select></label></div><div class="row"><button id="narrate" class="secondary">Preview browser voice</button><button id="export" class="secondary">Export video (no voice)</button><button id="exportAudioAI" class="secondary">Download AI narration (WAV)</button><button id="exportVoice" class="primary">🎙️ Export video with AI voice</button></div><p class="small">AI narration requires your OpenAI API key and may incur API charges. Key stays only in this tab. Generate Entire Video creates scene images, AI narration per scene, and records the canvas with synchronized audio—no tab-sharing dialog. AI images are cached locally.</p><div id="status" class="status"></div><audio id="audio" controls hidden></audio></section></div><aside class="preview card"><h2>Live preview</h2><canvas id="cv" width="720" height="1280"></canvas><p class="small">Preview canvas · scene visuals · captions</p></aside></div>
 <footer class="small">VidNest Script Studio. Local scene editing. Image files remain in your browser session. Use only images and scripts you have rights to use.</footer></main>
@@ -89,5 +103,36 @@ $("exportAudioAI").onclick=exportAIAudio;
 $("exportVoice").onclick=()=>exportVoiceVideo(false);
 $("generateImages").onclick=async()=>{let b=$("generateImages");b.disabled=true;try{await generateImages()}catch(e){$("status").textContent=e.message}finally{b.disabled=false}};
 $("generateAll").onclick=async()=>{let b=$("generateAll");b.disabled=true;try{if(!scenes.length)throw Error("Paste your script and click Build scenes first.");$("status").textContent="Generating AI images and narration. Keep this page open; the finished video will include synchronized audio.";await exportVoiceVideo(true)}catch(e){$("status").textContent="Workflow stopped: "+e.message}finally{b.disabled=false}};
+let importedVideoUrl="";
+$("finishedVideoFile").addEventListener("change",e=>{
+ const file=e.target.files&&e.target.files[0];if(!file)return;
+ if(importedVideoUrl)URL.revokeObjectURL(importedVideoUrl);
+ importedVideoUrl=URL.createObjectURL(file);
+ const player=$("finishedVideo");player.src=importedVideoUrl;player.style.display="block";
+ $("downloadFinishedVideo").href=importedVideoUrl;$("downloadFinishedVideo").style.display="block";
+ $("checkVideo").disabled=false;
+ $("videoCheckStatus").textContent="Loaded "+file.name+" ("+(file.size/1024/1024).toFixed(1)+" MB). Waiting for media metadata…";
+ player.onloadedmetadata=()=>{
+  const duration=Number.isFinite(player.duration)?player.duration.toFixed(2)+" seconds":"unknown duration";
+  $("videoCheckStatus").textContent="Metadata loaded: "+player.videoWidth+"×"+player.videoHeight+", "+duration+". Press Run playback checks to test sound and playback.";
+ };
+ player.onerror=()=>{$("videoCheckStatus").textContent="The browser could not decode this video. Try exporting it again as MP4 (H.264/AAC) or WebM (VP8/VP9 + Opus)."};
+});
+$("checkVideo").addEventListener("click",async()=>{
+ const p=$("finishedVideo"),status=$("videoCheckStatus");if(!p.src)return;
+ const checks=[];
+ checks.push(p.readyState>=2?"Video frames decoded":"Video frames not ready");
+ checks.push(p.videoWidth>0&&p.videoHeight>0?"Video dimensions valid":"Video dimensions unavailable");
+ checks.push(p.audioTracks&&p.audioTracks.length?"Audio track detected":"Audio track detection unavailable in this browser");
+ status.textContent="Checks: "+checks.join(" • ")+". Starting a 3-second playback test…";
+ try{
+  p.currentTime=0;await p.play();
+  await new Promise(resolve=>setTimeout(resolve,Math.min(3000,Math.max(500,(p.duration||3)*500))));
+  p.pause();
+  const moved=p.currentTime>0;
+  status.textContent="Playback test: "+(moved?"video advanced successfully":"video did not advance")+". "+checks.join(" • ")+". Listen to the selected video yourself to confirm narration/music are audible and synchronized.";
+ }catch(err){status.textContent="Playback test could not start: "+(err.message||"Browser playback was blocked. Press Play manually and allow audio.") }
+});
+window.addEventListener("beforeunload",()=>{if(importedVideoUrl)URL.revokeObjectURL(importedVideoUrl)});
 $("format").onchange=()=>draw(0);$("style").onchange=()=>draw(0);render();
 </script></body></html>
