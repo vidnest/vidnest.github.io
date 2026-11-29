@@ -13,6 +13,7 @@
 <div class="row"><label>Clip length per scene<select id="sceneClipSeconds"><option value="4">4 seconds</option><option value="5" selected>5 seconds</option><option value="6">6 seconds</option><option value="8">8 seconds</option></select></label><label>Clip aspect ratio<select id="sceneClipRatio"><option value="9:16">9:16 Shorts</option><option value="16:9">16:9 YouTube</option><option value="1:1">1:1 Square</option></select></label></div>
 <div class="row"><button id="generateSceneClips" class="primary">Generate moving clips for all scenes</button><button id="exportStoryVideo" class="secondary">Export story with AI narration</button></div>
 <p id="sceneClipStatus" class="status" aria-live="polite">Build scenes first, then generate moving clips. Your Agnes key is used from the field below and is not saved.</p>
+<div class="row"><label>Optional background music (use audio you have rights to)<input id="storyMusicFile" type="file" accept="audio/*"></label><label>Music volume<input id="storyMusicVolume" type="range" min="0" max="0.35" step="0.01" value="0.10"></label></div>
 </section>
 <section class="card" id="freeAiVideo">
 <h2>4. Generate real AI video clips</h2>
@@ -94,12 +95,12 @@ async function exportAIAudio(){const btn=$("exportAudioAI");btn.disabled=true;tr
 async function exportVoiceVideo(generateBefore=false){
  const btn=$("exportVoice");if(!scenes.length){$("status").textContent="Build scenes first.";return}if(!window.MediaRecorder||!cv.captureStream){$("status").textContent="Video export is unsupported in this browser.";return}
  if(!$("ttsKey").value.trim()){$("status").textContent="Paste your OpenAI API key to export a video with AI voice.";return}
- btn.disabled=true;let rec=null,ctxAudio=null,stream=null;
+ btn.disabled=true;let rec=null,ctxAudio=null,stream=null,musicSource=null;
  try{
  if(generateBefore){const imageResult=await generateImages();if(imageResult.failed)throw Error("Some images failed and used animated fallback. Fix those scenes or continue with fallback visuals.");}
  const buffers=await getAllAIBuffers(),gap=.12,durations=buffers.map(b=>b.duration+gap),total=durations.reduce((a,b)=>a+b,0);
  const [w,h]=dimensions();cv.width=w;cv.height=h;
- ctxAudio=new AudioContext();await ctxAudio.resume();const dest=ctxAudio.createMediaStreamDestination(),canvasStream=cv.captureStream(30);
+ ctxAudio=new AudioContext();await ctxAudio.resume();const dest=ctxAudio.createMediaStreamDestination(),canvasStream=cv.captureStream(30);const musicFile=$("storyMusicFile")?.files?.[0];if(musicFile){const musicBytes=await musicFile.arrayBuffer(),musicBuffer=await ctxAudio.decodeAudioData(musicBytes.slice(0));musicSource=ctxAudio.createBufferSource();musicSource.buffer=musicBuffer;musicSource.loop=true;const musicGain=ctxAudio.createGain();musicGain.gain.value=Number($("storyMusicVolume").value)||0;musicSource.connect(musicGain);musicGain.connect(dest);musicSource.start(ctxAudio.currentTime+.25);}
  stream=new MediaStream([...canvasStream.getVideoTracks(),...dest.stream.getAudioTracks()]);
  const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(x=>MediaRecorder.isTypeSupported(x))||"";
  rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:5e6}:undefined);
@@ -110,7 +111,7 @@ async function exportVoiceVideo(generateBefore=false){
  await new Promise(resolve=>{const tick=now=>{const elapsed=Math.min(total,(now-start)/1000);let idx=0;while(idx<cum.length-1&&elapsed>=cum[idx+1])idx++;draw(idx,elapsed-cum[idx]);if(elapsed>=total){resolve();return}requestAnimationFrame(tick)};requestAnimationFrame(tick)});
  if(rec.state!=="inactive")rec.stop();await stopped;const blob=new Blob(chunks,{type:rec.mimeType||"video/webm"});if(!blob.size)throw Error("Empty video output. Try again.");downloadBlob(blob,"vidnest-ai-voice-video.webm");$("status").textContent="Video exported with synchronized AI narration. Open it and check audio before publishing.";
  }catch(e){if(rec&&rec.state!=="inactive")try{rec.stop()}catch{}$("status").textContent="AI video export failed: "+e.message}
- finally{if(stream)stream.getTracks().forEach(t=>t.stop());if(ctxAudio)try{await ctxAudio.close()}catch{}btn.disabled=false}
+ finally{if(musicSource)try{musicSource.stop()}catch{}if(stream)stream.getTracks().forEach(t=>t.stop());if(ctxAudio)try{await ctxAudio.close()}catch{}btn.disabled=false}
 }
 $("exportAudioAI").onclick=exportAIAudio;
 $("exportVoice").onclick=()=>exportVoiceVideo(false);
