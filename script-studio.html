@@ -7,6 +7,13 @@
 </style></head><body><main>
 <div class="pill">VIDNEST 2.0 • SCRIPT STUDIO</div><h1>Turn your script into a video.</h1><p class="muted">Scenes, custom visuals, narration and captions — build a Short or a full-format video. Your script stays in this browser.</p>
 <p><a href="vidnest-2.0.html">← Back to VidNest 2.0</a> · <a href="index.html">Home</a></p>
+<section class="card" id="sceneVideoPipeline">
+<h2>Generate the complete story as moving AI scenes</h2>
+<p class="muted">Generate one real moving clip for each scene, attach it to that scene, then export the sequence with AI narration. This uses the Agnes Flash queue; free access, waiting times and quotas are controlled by the provider.</p>
+<div class="row"><label>Clip length per scene<select id="sceneClipSeconds"><option value="4">4 seconds</option><option value="5" selected>5 seconds</option><option value="6">6 seconds</option><option value="8">8 seconds</option></select></label><label>Clip aspect ratio<select id="sceneClipRatio"><option value="9:16">9:16 Shorts</option><option value="16:9">16:9 YouTube</option><option value="1:1">1:1 Square</option></select></label></div>
+<div class="row"><button id="generateSceneClips" class="primary">Generate moving clips for all scenes</button><button id="exportStoryVideo" class="secondary">Export story with AI narration</button></div>
+<p id="sceneClipStatus" class="status" aria-live="polite">Build scenes first, then generate moving clips. Your Agnes key is used from the field below and is not saved.</p>
+</section>
 <section class="card" id="freeAiVideo">
 <h2>4. Generate real AI video clips</h2>
 <p class="muted">Generate moving clips from a text prompt or the selected scene. Uses Agnes Video 2.5 Flash (720P). The provider currently advertises this Flash model as free, but queue availability and quotas can change.</p>
@@ -35,14 +42,14 @@ const $=id=>document.getElementById(id),cv=$("cv"),ctx=cv.getContext("2d");
 let scenes=[],selected=0,images=[],running=false,ttsBlob=null,ttsBuffer=null,voiceCache=null;
 const colors=["#101c33","#182b42","#22203c","#1a2836","#241b2d","#132e32","#2c2035","#17253a"];
 function splitScript(t){return t.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(s=>s.trim()).filter(Boolean)||[]}
-function createScene(text=""){scenes.push({text,visualPrompt:text,visual:"motion",color:colors[Math.floor(Math.random()*colors.length)],image:null,imageSource:""});selected=scenes.length-1;render()}
-function render(){let list=$("scenes");list.innerHTML="";scenes.forEach((s,i)=>{let el=document.createElement("div");el.className="scene";el.innerHTML='<div class="row"><b>Scene '+(i+1)+'</b><button class="secondary" data-a="up">↑</button><button class="secondary" data-a="down">↓</button><button class="secondary" data-a="merge">Merge next</button><button class="secondary" data-a="del">Delete</button></div><label>Scene narration<textarea data-k="text"></textarea></label><label>Visual direction for AI image<textarea data-k="visualPrompt" rows="3" placeholder="Describe the exact subject, action, setting, camera angle, and mood for this scene"></textarea></label><div class="row"><label>Background<select data-k="visual"><option value="motion">Animated gradient</option><option value="solid">Solid colour</option><option value="image">Uploaded image</option></select></label><label>Background colour<input data-k="color" type="color"></label><label>Upload scene picture<input data-k="image" type="file" accept="image/*"></label></div><div class="small">Image is fitted to fill the video canvas; captions stay readable.</div>';el.querySelector('[data-k=text]').value=s.text;el.querySelector('[data-k=visualPrompt]').value=s.visualPrompt||s.text;el.querySelector('[data-k=visual]').value=s.visual;el.querySelector('[data-k=color]').value=s.color;let badge=document.createElement("p");badge.className="small";badge.textContent=s.imageStatus||"Image status: not generated yet";el.append(badge); if(s.image){let img=document.createElement("img");img.className="sceneimg";img.src=s.image;el.append(img)}el.querySelectorAll('[data-k]').forEach(inp=>{if(inp.type==="file")inp.onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{s.image=r.result;s.visual="image";s.imageSource="upload";s._imgObj=null;s.imageStatus="Uploaded image";render()};r.readAsDataURL(f)};else inp.onchange=()=>{const k=inp.dataset.k;s[k]=inp.value;if(k==="visualPrompt"&&s.imageSource==="ai"){s.image=null;s._imgObj=null;s.imageSource="";s.imageStatus="Prompt changed — generate a new image";}draw(0)}});el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>action(i,b.dataset.a));list.append(el)});draw(0)}
+function createScene(text=""){scenes.push({text,visualPrompt:text,visual:"motion",color:colors[Math.floor(Math.random()*colors.length)],image:null,imageSource:"",videoUrl:"",_videoObj:null});selected=scenes.length-1;render()}
+function render(){let list=$("scenes");list.innerHTML="";scenes.forEach((s,i)=>{let el=document.createElement("div");el.className="scene";el.innerHTML='<div class="row"><b>Scene '+(i+1)+'</b><button class="secondary" data-a="up">↑</button><button class="secondary" data-a="down">↓</button><button class="secondary" data-a="merge">Merge next</button><button class="secondary" data-a="del">Delete</button></div><label>Scene narration<textarea data-k="text"></textarea></label><label>Visual direction for AI image<textarea data-k="visualPrompt" rows="3" placeholder="Describe the exact subject, action, setting, camera angle, and mood for this scene"></textarea></label><div class="row"><label>Background<select data-k="visual"><option value="motion">Animated gradient</option><option value="solid">Solid colour</option><option value="image">Uploaded image</option></select></label><label>Background colour<input data-k="color" type="color"></label><label>Upload scene picture<input data-k="image" type="file" accept="image/*"></label></div><div class="small">Image is fitted to fill the video canvas; captions stay readable.</div>';el.querySelector('[data-k=text]').value=s.text;el.querySelector('[data-k=visualPrompt]').value=s.visualPrompt||s.text;el.querySelector('[data-k=visual]').value=s.visual;el.querySelector('[data-k=color]').value=s.color;let badge=document.createElement("p");badge.className="small";badge.textContent=s.imageStatus||"Image status: not generated yet";el.append(badge); if(s.image){let img=document.createElement("img");img.className="sceneimg";img.src=s.image;el.append(img)}if(s.videoUrl){let vp=document.createElement("video");vp.className="sceneimg";vp.controls=true;vp.muted=true;vp.playsInline=true;vp.preload="metadata";vp.src=s.videoUrl;vp.style.maxHeight="180px";el.append(vp);let vnote=document.createElement("div");vnote.className="small";vnote.textContent="Real AI motion clip attached to this scene";el.append(vnote)}el.querySelectorAll('[data-k]').forEach(inp=>{if(inp.type==="file")inp.onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{s.image=r.result;s.visual="image";s.imageSource="upload";s._imgObj=null;s.imageStatus="Uploaded image";render()};r.readAsDataURL(f)};else inp.onchange=()=>{const k=inp.dataset.k;s[k]=inp.value;if(k==="visualPrompt"&&s.imageSource==="ai"){s.image=null;s._imgObj=null;s.imageSource="";s.imageStatus="Prompt changed — generate a new image";}draw(0)}});el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>action(i,b.dataset.a));list.append(el)});draw(0)}
 function action(i,a){if(a==="up"&&i>0)[scenes[i-1],scenes[i]]=[scenes[i],scenes[i-1]];if(a==="down"&&i<scenes.length-1)[scenes[i+1],scenes[i]]=[scenes[i],scenes[i+1]];if(a==="del")scenes.splice(i,1);if(a==="merge"&&i<scenes.length-1){scenes[i].text+=" "+scenes[i+1].text;scenes.splice(i+1,1)}render()}
-$("split").onclick=()=>{let sentences=splitScript($("script").value);scenes=sentences.map(text=>({text,visualPrompt:text,visual:"motion",color:colors[Math.floor(Math.random()*colors.length)],image:null,imageSource:""}));selected=0;render()};
+$("split").onclick=()=>{let sentences=splitScript($("script").value);scenes=sentences.map(text=>({text,visualPrompt:text,visual:"motion",color:colors[Math.floor(Math.random()*colors.length)],image:null,imageSource:"",videoUrl:"",_videoObj:null}));selected=0;render()};
 $("add").onclick=()=>createScene();$("clear").onclick=()=>{$("script").value="";scenes=[];render()};
 function dimensions(){let f=$("format").value;if(f==="landscape")return[1280,720];if(f==="square")return[1080,1080];return[720,1280]}
 function wrap(text,max){let words=text.split(/\s+/),lines=[],line="";for(let w of words){let n=line?line+" "+w:w;if(ctx.measureText(n).width>max&&line){lines.push(line);line=w}else line=n}if(line)lines.push(line);return lines}
-function draw(index,elapsed=0){if(!scenes.length)return;let s=scenes[Math.max(0,Math.min(scenes.length-1,index))],[w,h]=dimensions();if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}let grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,s.color);grad.addColorStop(1,colors[(index+3)%colors.length]);ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);if(s.visual==="image"&&s.image){if(!s._imgObj||s._imgObj.src!==s.image){s._imgObj=new Image();s._imgObj.onload=()=>draw(index,elapsed);s._imgObj.src=s.image;return}if(s._imgObj.complete&&s._imgObj.naturalWidth){const zoom=1.03+0.045*Math.sin(elapsed*1.2),iw=s._imgObj.width*zoom,ih=s._imgObj.height*zoom,scale=Math.max(w/iw,h/ih),dw=iw*scale,dh=ih*scale;ctx.drawImage(s._imgObj,(w-dw)/2,(h-dh)/2,dw,dh)}else return}if(s.visual==="motion"){let t=elapsed/5;ctx.fillStyle="rgba(255,255,255,.06)";for(let j=0;j<8;j++){ctx.beginPath();ctx.arc((w*(j/8)+Math.sin(t+j)*w*.04),h*(.2+(j%4)*.2),w*.15,0,Math.PI*2);ctx.fill()}ctx.fillStyle="rgba(8,10,18,.28)";ctx.fillRect(0,0,w,h)}caption(s)}
+function draw(index,elapsed=0){if(!scenes.length)return;let s=scenes[Math.max(0,Math.min(scenes.length-1,index))],[w,h]=dimensions();if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}let grad=ctx.createLinearGradient(0,0,w,h);grad.addColorStop(0,s.color);grad.addColorStop(1,colors[(index+3)%colors.length]);ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);if(s.videoUrl){if(!s._videoObj||s._videoObj.src!==s.videoUrl){s._videoObj=document.createElement("video");s._videoObj.src=s.videoUrl;s._videoObj.muted=true;s._videoObj.playsInline=true;s._videoObj.loop=true;s._videoObj.preload="auto";s._videoObj.addEventListener("loadeddata",()=>draw(index,elapsed),{once:true});s._videoObj.load()}const v=s._videoObj;if(v.readyState>=2){try{const scale=Math.max(w/v.videoWidth,h/v.videoHeight),dw=v.videoWidth*scale,dh=v.videoHeight*scale;ctx.drawImage(v,(w-dw)/2,(h-dh)/2,dw,dh);if(v.paused)v.play().catch(()=>{});if(Number.isFinite(v.duration)&&v.duration>0&&Math.abs(v.currentTime-(elapsed%v.duration))>0.6&&!v.seeking)v.currentTime=elapsed%v.duration}catch(e){}}else{ctx.fillStyle="#111827";ctx.fillRect(0,0,w,h);ctx.fillStyle="#fff";ctx.textAlign="center";ctx.fillText("Loading AI video scene…",w/2,h/2)}}else if(s.visual==="image"&&s.image){if(!s._imgObj||s._imgObj.src!==s.image){s._imgObj=new Image();s._imgObj.onload=()=>draw(index,elapsed);s._imgObj.src=s.image;return}if(s._imgObj.complete&&s._imgObj.naturalWidth){const zoom=1.03+0.045*Math.sin(elapsed*1.2),iw=s._imgObj.width*zoom,ih=s._imgObj.height*zoom,scale=Math.max(w/iw,h/ih),dw=iw*scale,dh=ih*scale;ctx.drawImage(s._imgObj,(w-dw)/2,(h-dh)/2,dw,dh)}else return}if(s.visual==="motion"){let t=elapsed/5;ctx.fillStyle="rgba(255,255,255,.06)";for(let j=0;j<8;j++){ctx.beginPath();ctx.arc((w*(j/8)+Math.sin(t+j)*w*.04),h*(.2+(j%4)*.2),w*.15,0,Math.PI*2);ctx.fill()}ctx.fillStyle="rgba(8,10,18,.28)";ctx.fillRect(0,0,w,h)}caption(s)}
 function caption(s){let style=$("style").value;if(style==="none")return;ctx.textAlign="center";ctx.font="bold "+Math.max(30,cv.width*.065)+"px system-ui";let lines=wrap(s.text,cv.width*.82).slice(-4),lh=cv.width*.085,pad=cv.width*.035,y=cv.height*.78-lines.length*lh; if(style==="boxed"){ctx.fillStyle="rgba(0,0,0,.72)";ctx.fillRect(cv.width*.08,y-pad,cv.width*.84,lines.length*lh+pad*2)}else if(style==="clean"){ctx.fillStyle="rgba(0,0,0,.35)";ctx.fillRect(0,y-pad,cv.width,lines.length*lh+pad*2)}lines.forEach((line,i)=>{ctx.lineWidth=Math.max(3,cv.width*.006);ctx.strokeStyle="rgba(0,0,0,.85)";ctx.strokeText(line,cv.width/2,y+i*lh+lh*.75);ctx.fillStyle=style==="bold"?"#d9ff54":"#fff";ctx.fillText(line,cv.width/2,y+i*lh+lh*.75)})}
 function sceneSeconds(){return Math.max(2,Math.min(20,+$("dur").value||5))}
 function totalDuration(){return scenes.length*sceneSeconds()}
@@ -149,6 +156,55 @@ $("agnesGenerate").addEventListener("click",async()=>{
  }catch(e){setAgnesStatus("Generation error: "+(e.message||String(e))+" You can retry; a failed/queued request is not treated as a completed video.")}
  finally{btn.disabled=false}
 });
+
+async function createAgnesSceneClip(s,index,key){
+ const model="agnes-video-2.5-flash",prompt=agnesPromptForScene(s),seconds=String($("sceneClipSeconds").value||5),ratio=$("sceneClipRatio").value||"9:16";
+ const response=await fetch("https://apihub.agnes-ai.com/v1/videos",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,prompt,mode:"text",seconds,size:"720P",aspect_ratio:ratio})});
+ const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw Error("Scene "+(index+1)+": provider returned a non-JSON response (HTTP "+response.status+").")}
+ if(!response.ok)throw Error("Scene "+(index+1)+" request failed (HTTP "+response.status+"): "+(data.error?.message||data.message||data.error||raw.slice(0,180)));
+ const id=data.video_id||data.id||data.task_id;if(!id)throw Error("Scene "+(index+1)+": no video job ID returned.");
+ let result=null,delay=5000;
+ for(let attempt=0;attempt<90;attempt++){
+  await new Promise(resolve=>setTimeout(resolve,delay));
+  const poll=await fetch("https://apihub.agnes-ai.com/agnesapi?video_id="+encodeURIComponent(id)+"&model_name="+encodeURIComponent(model),{headers:{"Authorization":"Bearer "+key}});
+  const body=await poll.text();let p;try{p=JSON.parse(body)}catch{throw Error("Scene "+(index+1)+": could not parse generation status (HTTP "+poll.status+").")}
+  if(!poll.ok)throw Error("Scene "+(index+1)+" status check failed (HTTP "+poll.status+"): "+(p.error?.message||p.message||body.slice(0,160)));
+  const state=String(p.status||p.data?.status||"").toLowerCase();
+  $("sceneClipStatus").textContent="Scene "+(index+1)+"/"+scenes.length+" · "+(p.progress!=null?p.progress+"%":state||"processing")+" · waiting for AI video…";
+  if(state==="completed"||state==="succeeded"||state==="success"){result=p;break}
+  if(state==="failed"||state==="error")throw Error("Scene "+(index+1)+" generation failed: "+(p.error?.message||p.error||p.message||"Provider reported failure."));
+  delay=Math.min(15000,Math.round(delay*1.15));
+ }
+ if(!result)throw Error("Scene "+(index+1)+" timed out while waiting. The provider job may still be running.");
+ const url=result.video_url||result.url||result.data?.video_url||result.data?.url||result.output?.url;
+ if(!url)throw Error("Scene "+(index+1)+" completed but no video URL was returned.");
+ s.videoUrl=url;s._videoObj=null;s.imageStatus="Moving AI video generated";render();
+ return url;
+}
+$("generateSceneClips").addEventListener("click",async()=>{
+ const btn=$("generateSceneClips"),key=$("agnesKey").value.trim();
+ if(!scenes.length){$("sceneClipStatus").textContent="Paste a script and build scenes first.";return}
+ if(!key){$("sceneClipStatus").textContent="Paste your Agnes API key in the Free Agnes API key field below.";return}
+ btn.disabled=true;let done=0,failed=[];
+ try{
+  for(let i=0;i<scenes.length;i++){
+   if(scenes[i].videoUrl){done++;continue}
+   try{await createAgnesSceneClip(scenes[i],i,key);done++}
+   catch(e){failed.push(e.message);$("sceneClipStatus").textContent=e.message;break}
+  }
+  $("sceneClipStatus").textContent=failed.length?"Generated "+done+" of "+scenes.length+" scene clips. "+failed.join(" "):"All "+done+" moving AI scene clips are ready. Use Preview video to review the sequence, then export with narration.";
+ }finally{btn.disabled=false}
+});
+$("exportStoryVideo").addEventListener("click",async()=>{
+ if(!scenes.length){$("sceneClipStatus").textContent="Build scenes first.";return}
+ const missing=scenes.map((s,i)=>s.videoUrl?"":String(i+1)).filter(Boolean);
+ if(missing.length){$("sceneClipStatus").textContent="Generate moving clips first. Missing scene(s): "+missing.join(", ");return}
+ if(!$("ttsKey").value.trim()){$("sceneClipStatus").textContent="AI narration needs an OpenAI API key in the Narration and export section. The browser voice is preview-only.";return}
+ $("sceneClipStatus").textContent="Creating AI narration and recording your moving scene sequence…";
+ await exportVoiceVideo(false);
+ $("sceneClipStatus").textContent=$("status").textContent;
+});
+
 let importedVideoUrl="";
 $("finishedVideoFile").addEventListener("change",e=>{
  const file=e.target.files&&e.target.files[0];if(!file)return;
