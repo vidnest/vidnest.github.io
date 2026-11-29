@@ -8,10 +8,16 @@
 <div class="pill">VIDNEST 2.0 • SCRIPT STUDIO</div><h1>Turn your script into a video.</h1><p class="muted">Scenes, custom visuals, narration and captions — build a Short or a full-format video. Your script stays in this browser.</p>
 <p><a href="vidnest-2.0.html">← Back to VidNest 2.0</a> · <a href="index.html">Home</a></p>
 <section class="card" id="freeAiVideo">
-<h2>Free AI video generation</h2>
-<p class="muted">Generate real moving AI clips with the free Agnes Video service, then download the clip and bring it back here to review. It requires a free Agnes API key; its shared generation queue can be busy, so availability is not guaranteed.</p>
-<div class="row"><a class="primary" style="display:block;text-align:center;padding:11px;border-radius:10px;text-decoration:none;color:#17200b;font-weight:800" href="https://video.lichuanyang.top/studio" target="_blank" rel="noopener">Open free AI video generator ↗</a><a class="secondary" style="display:block;text-align:center;padding:11px;border-radius:10px;text-decoration:none" href="https://platform.agnes-ai.com" target="_blank" rel="noopener">Get free API key ↗</a></div>
-<p class="small">For portrait Shorts, the provider documents a rotation issue on its 9:16 model output. Use its 3:4 option where available, or check orientation after downloading. Check the provider's current terms before commercial use.</p>
+<h2>4. Generate real AI video clips</h2>
+<p class="muted">Generate moving clips from a text prompt or the selected scene. Uses Agnes Video 2.5 Flash (720P). The provider currently advertises this Flash model as free, but queue availability and quotas can change.</p>
+<div class="row"><label>Free Agnes API key<input id="agnesKey" type="password" autocomplete="off" placeholder="Paste your Agnes API key (kept in this tab only)"></label><label>Clip duration<select id="agnesSeconds"><option value="4">4 seconds</option><option value="5" selected>5 seconds</option><option value="6">6 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="12">12 seconds</option></select></label></div>
+<div class="row"><label>AI clip prompt<textarea id="agnesPrompt" rows="4" placeholder="Describe the character, action, camera movement, lighting and environment. Example: A stylized 3D animated woman with round glasses speaks to camera, blinks naturally and gestures with her hands in a warm cinematic studio."></textarea></label></div>
+<div class="row"><label>Aspect ratio<select id="agnesRatio"><option value="16:9">16:9 landscape (recommended)</option><option value="3:4">3:4 portrait</option><option value="1:1">1:1 square</option><option value="9:16">9:16 portrait (provider reports possible rotation issue)</option></select></label><label>Generation model<select id="agnesModel"><option value="agnes-video-2.5-flash">Agnes Video 2.5 Flash — free tier</option></select></label></div>
+<div class="row"><button id="agnesGenerate" class="primary">Generate real AI video clip</button><a class="secondary" href="https://platform.agnes-ai.com" target="_blank" rel="noopener" style="display:block;text-align:center;padding:10px;border-radius:10px;text-decoration:none">Get free API key ↗</a><a class="secondary" href="https://video.lichuanyang.top/en/api-docs" target="_blank" rel="noopener" style="display:block;text-align:center;padding:10px;border-radius:10px;text-decoration:none">API documentation ↗</a></div>
+<p class="small">Security: this is a static GitHub Pages site, so the key is sent from your browser directly to Agnes and is visible to the browser session/devtools. Do not use a shared computer or a business-owned secret key here. For customer/public production use, move the API call behind a server-side proxy with secret storage, rate limits and abuse protection. This feature does not store your key in the repository or local storage.</p>
+<div id="agnesStatus" class="status" aria-live="polite">Ready. Enter your free API key and a scene prompt.</div>
+<video id="agnesVideo" controls playsinline preload="metadata" style="display:none;width:100%;max-height:70vh;background:#000;border-radius:12px;margin-top:12px"></video>
+<div class="row"><a id="agnesDownload" class="primary" style="display:none;text-align:center;padding:10px;border-radius:10px;text-decoration:none;color:#17200b" download="vidnest-ai-scene.mp4">Download generated clip</a><button id="agnesUseScene" class="secondary" style="display:none">Use selected scene's prompt</button></div>
 </section>
 <section class="card" id="videoCheck">
 <h2>Finished video — playback check</h2>
@@ -103,6 +109,46 @@ $("exportAudioAI").onclick=exportAIAudio;
 $("exportVoice").onclick=()=>exportVoiceVideo(false);
 $("generateImages").onclick=async()=>{let b=$("generateImages");b.disabled=true;try{await generateImages()}catch(e){$("status").textContent=e.message}finally{b.disabled=false}};
 $("generateAll").onclick=async()=>{let b=$("generateAll");b.disabled=true;try{if(!scenes.length)throw Error("Paste your script and click Build scenes first.");$("status").textContent="Generating AI images and narration. Keep this page open; the finished video will include synchronized audio.";await exportVoiceVideo(true)}catch(e){$("status").textContent="Workflow stopped: "+e.message}finally{b.disabled=false}};
+// Agnes Video 2.5 Flash direct integration. API key is memory-only and never persisted.
+let agnesLastVideoUrl="";
+function setAgnesStatus(message){$("agnesStatus").textContent=message}
+function agnesPromptForScene(s){return "A polished stylized 3D animated film scene. Expressive character acting, natural blinking and gestures, cinematic soft lighting, detailed hair and clothing, depth of field. Maintain a coherent character design. Scene action: "+(s.visualPrompt||s.text)+" Camera movement should be smooth and purposeful. No text, subtitles, logos or watermarks."}
+$("agnesUseScene").addEventListener("click",()=>{if(!scenes.length){setAgnesStatus("Build scenes first.");return}const idx=Math.min(selected,scenes.length-1);$("agnesPrompt").value=agnesPromptForScene(scenes[idx]);setAgnesStatus("Loaded prompt from scene "+(idx+1)+". Review it, then generate.")});
+$("agnesGenerate").addEventListener("click",async()=>{
+ const btn=$("agnesGenerate"),key=$("agnesKey").value.trim(),prompt=$("agnesPrompt").value.trim();
+ if(!key){setAgnesStatus("Enter your Agnes API key. Get one from the Agnes platform link.");return}
+ if(!prompt){setAgnesStatus("Enter a video prompt or load one from a scene.");return}
+ btn.disabled=true;$("agnesDownload").style.display="none";$("agnesVideo").style.display="none";
+ let jobId="",model=$("agnesModel").value;
+ try{
+  setAgnesStatus("Submitting video generation request…");
+  const create=await fetch("https://apihub.agnes-ai.com/v1/videos",{method:"POST",headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,prompt,mode:"text",seconds:$("agnesSeconds").value,size:"720P",aspect_ratio:$("agnesRatio").value})});
+  const raw=await create.text();let data;try{data=JSON.parse(raw)}catch{throw Error("Provider returned a non-JSON response (HTTP "+create.status+"). Check API availability and browser network access.")}
+  if(!create.ok)throw Error("Video request rejected (HTTP "+create.status+"): "+(data.error?.message||data.message||data.error||raw.slice(0,240)));
+  jobId=data.video_id||data.id||data.task_id;if(!jobId)throw Error("Provider response did not include a video job ID.");
+  setAgnesStatus("Job "+jobId+" submitted. Waiting for the free shared generation queue…");
+  let result=null,delay=5000;
+  for(let attempt=0;attempt<90;attempt++){
+   await new Promise(r=>setTimeout(r,delay));
+   const pollUrl="https://apihub.agnes-ai.com/agnesapi?video_id="+encodeURIComponent(jobId)+"&model_name="+encodeURIComponent(model);
+   const poll=await fetch(pollUrl,{headers:{"Authorization":"Bearer "+key}});
+   const body=await poll.text();let p;try{p=JSON.parse(body)}catch{throw Error("Could not read generation status (HTTP "+poll.status+").")}
+   if(!poll.ok)throw Error("Status check failed (HTTP "+poll.status+"): "+(p.error?.message||p.message||body.slice(0,200)));
+   const state=String(p.status||p.data?.status||"").toLowerCase(),progress=p.progress??p.data?.progress;
+   setAgnesStatus("Video generation "+(progress!=null?progress+"%":"in progress")+" · status: "+(state||"processing")+" · checking again in "+Math.round(delay/1000)+"s.");
+   if(state==="completed"||state==="succeeded"||state==="success"){result=p;break}
+   if(state==="failed"||state==="error")throw Error("Video generation failed: "+(p.error?.message||p.error||p.message||"Provider reported a failure."));
+   delay=Math.min(15000,Math.round(delay*1.12));
+  }
+  if(!result)throw Error("Generation is taking longer than the 15-minute wait limit. Check the provider studio for the job; it may still be processing.");
+  const videoUrl=result.video_url||result.url||result.data?.video_url||result.data?.url||result.output?.url;
+  if(!videoUrl)throw Error("The provider marked the job complete but did not return a video URL. Open the provider studio and check job "+jobId+".");
+  agnesLastVideoUrl=videoUrl;const player=$("agnesVideo");player.src=videoUrl;player.style.display="block";player.load();
+  const dl=$("agnesDownload");dl.href=videoUrl;dl.style.display="block";dl.target="_blank";dl.rel="noopener";dl.removeAttribute("download");dl.textContent="Open / download generated clip ↗";
+  setAgnesStatus("Generation completed. Clip is ready. Press Play to check picture and sound. If direct download is blocked by cross-origin policy, use the provider's video page or open the clip in a new tab.");
+ }catch(e){setAgnesStatus("Generation error: "+(e.message||String(e))+" You can retry; a failed/queued request is not treated as a completed video.")}
+ finally{btn.disabled=false}
+});
 let importedVideoUrl="";
 $("finishedVideoFile").addEventListener("change",e=>{
  const file=e.target.files&&e.target.files[0];if(!file)return;
