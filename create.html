@@ -58,7 +58,7 @@
       </div>
 
       <div class="box">
-        <h2>2. Voice, sound and export</h2><p class="soft small" style="border-left:4px solid #f5b301;padding:8px 10px;margin:8px 0"><strong>Voice limitation:</strong> Browser voice is preview-only and is not included in exported video. Export includes captions and uploaded audio files. <a href="diagnostics.html">Run health checks before your demo.</a></p>
+        <h2>2. Voice, sound and export</h2><p class="soft small" style="border-left:4px solid #f5b301;padding:8px 10px;margin:8px 0"><strong>Voice export:</strong> To include narration, use “Export with voice” and select this tab with “Share tab audio” enabled. Browser voices vary by computer; listen before publishing. <a href="diagnostics.html">Run health checks before your demo.</a></p>
         <div class="row">
           <label>Voice (preview)<select id="voice"></select></label>
           <label>Speed<input type="range" id="rate" min="0.7" max="1.4" step="0.05" value="1"></label>
@@ -68,7 +68,7 @@
           <button id="prev">▶ Preview</button><button id="prevVo">🔊 Preview with voice-over</button><button id="stop">■ Stop</button>
         </div>
         <div class="row">
-          <button class="primary" id="full">⬇ Make full video</button>
+          <button class="primary" id="full">⬇ Make full video</button> <button class="primary" id="fullVoice">🎙️ Export with voice</button>
           <label style="flex:0 0 130px">Short length (s)<select id="smax"><option>30</option><option selected>45</option><option>60</option></select></label>
           <button class="primary" id="shorts">⬇ Make Shorts from it</button>
         </div>
@@ -349,6 +349,47 @@ function ready() {
 $("prev").addEventListener("click", () => { if (!playing && scenes.length) play(scenes, false); });
 $("prevVo").addEventListener("click", () => { if (!playing && scenes.length) play(scenes, true); });
 $("stop").addEventListener("click", stop);
+async function recordWithVoice(seq, name) {
+  if (!navigator.mediaDevices?.getDisplayMedia) { say("Voice export needs Chrome or Edge on desktop, with tab audio sharing.",1); return false; }
+  if (!("speechSynthesis" in window) || !speechSynthesis.getVoices().length) { say("No browser voices are available. Enable/install a voice, then reload this page.",1); return false; }
+  let capture=null, rec=null, stream=null;
+  const btn=$("fullVoice"); btn.disabled=true;
+  try {
+    say("Choose this browser tab in the sharing dialog and turn on Share tab audio.");
+    capture=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+    const audioTracks=capture.getAudioTracks();
+    if(!audioTracks.length) throw new Error("No shared tab audio. Select this tab and enable Share tab audio.");
+    const canvasStream=cv.captureStream(30);
+    stream=new MediaStream([...canvasStream.getVideoTracks(),...audioTracks]);
+    const mimes=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+    const mime=mimes.find(x=>MediaRecorder.isTypeSupported(x))||"";
+    rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:5e6}:undefined);
+    const chunks=[]; rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    const stopped=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=e=>reject(e.error||new Error("Recording failed"))});
+    rec.start(250);
+    say("Recording narration scene-by-scene. Keep this tab open and visible.");
+    await play(seq,true);
+    if(stopFlag) throw new Error("Voice export stopped before completion.");
+    await sleep(300);
+    if(rec.state!=="inactive")rec.stop();
+    await stopped;
+    if(!chunks.length) throw new Error("Recorder returned an empty video. Try again.");
+    const blob=new Blob(chunks,{type:rec.mimeType||mime||"video/webm"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=name+".webm";document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    say("Voice video exported. Listen to the downloaded file before publishing."); return true;
+  } catch(e) {
+    stop(); if(rec&&rec.state!=="inactive")try{rec.stop()}catch(_){}
+    say("Voice export failed: "+(e.message||"Try again; select this tab and share tab audio."),1); return false;
+  } finally {
+    if(capture)capture.getTracks().forEach(t=>t.stop());
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    btn.disabled=false;
+  }
+}
+$("fullVoice").addEventListener("click", async()=>{if(!ready())return;await recordWithVoice(scenes,"vidnest-full-video-with-voice")});
+
 $("full").addEventListener("click", async () => {
   if (!ready()) return; const total = scenes.reduce((a, s) => a + s.dur, 0);
   say(`Recording the full video (about ${total.toFixed(0)} s). Keep this tab open and visible.`);
