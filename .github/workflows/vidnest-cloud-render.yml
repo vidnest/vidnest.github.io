@@ -34,9 +34,12 @@ jobs:
           mkdir -p models
           curl --fail --location --retry 3 https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx --output models/en_US-lessac-medium.onnx
           curl --fail --location --retry 3 https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json --output models/en_US-lessac-medium.onnx.json
+      - name: Offline renderer smoke test
+        run: |
+          python vidnest_pipeline.py tests/sample_script.txt --mock --aspect 9:16 --out smoke-test.mp4 --work smoke-cache
       - name: Save script input safely
         env:
-          VIDNEST_SCRIPT: \${{ inputs.script }}
+          VIDNEST_SCRIPT: ${{ inputs.script }}
         run: |
           python - <<'PY'
           import os
@@ -48,12 +51,12 @@ jobs:
           PY
       - name: Render MP4
         run: |
-          python vidnest_pipeline.py cloud_script.txt --aspect "\${{ inputs.aspect }}" --voice-model models/en_US-lessac-medium.onnx --out vidnest-cloud-output.mp4 --work vidnest-cloud-cache
+          python vidnest_pipeline.py cloud_script.txt --aspect "${{ inputs.aspect }}" --voice-model models/en_US-lessac-medium.onnx --out vidnest-cloud-output.mp4 --work vidnest-cloud-cache
       - name: Upload MP4 and QA report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vidnest-render-\${{ github.run_number }}
+          name: vidnest-render-${{ github.run_number }}
           path: |
             vidnest-cloud-output.mp4
             vidnest-cloud-output.report.json
