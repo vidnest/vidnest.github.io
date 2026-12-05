@@ -39,6 +39,21 @@ def valid_image(path):
         return int(s["width"])>=256 and int(s["height"])>=256
     except Exception: return False
 
+def valid_audio(path):
+    try:
+        info=probe(path)
+        stream=next(s for s in info["streams"] if s["codec_type"]=="audio")
+        return float(info["format"]["duration"])>0 and int(stream.get("sample_rate",0))>0
+    except Exception: return False
+
+def valid_clip(path,w,h,expected_seconds):
+    try:
+        info=probe(path)
+        stream=next(s for s in info["streams"] if s["codec_type"]=="video")
+        return (int(stream["width"])==w and int(stream["height"])==h
+                and abs(float(info["format"]["duration"])-expected_seconds)<=.12)
+    except Exception: return False
+
 def fallback_image(path,w,h,i):
     run(["ffmpeg","-y","-v","error","-f","lavfi","-i",f"color=c=0x{COLORS[i%len(COLORS)]}:s={w}x{h}","-frames:v","1",str(path)])
     return "fallback"
@@ -142,12 +157,20 @@ def main():
     for i,scene in enumerate(scenes):
         key=hashlib.sha256(f"{scene}|{args.aspect}|{args.mock}|{args.voice_model}".encode()).hexdigest()[:16]
         img=work/f"{key}.png"; voice=work/f"{key}.wav"; clip=work/f"{key}.mp4"; padded=work/f"{key}.padded.wav"
-        if not voice.exists(): make_voice(scene,voice,args.voice_model,args.mock)
+        if not valid_audio(voice):
+            voice.unlink(missing_ok=True)
+            make_voice(scene,voice,args.voice_model,args.mock)
+        if not valid_audio(voice): raise RuntimeError(f"scene {i+1}: generated narration is invalid")
         source="cached" if valid_image(img) else image_for(scene,img,w,h,i,args.mock)
         if source in counts: counts[source]+=1
         ad=duration(voice); frames=math.ceil((ad+PAD)*FPS); sec=frames/FPS
-        if not clip.exists(): render_clip(img,clip,w,h,sec,i)
-        if not padded.exists(): pad_audio(voice,padded,sec)
+        if not valid_clip(clip,w,h,sec):
+            clip.unlink(missing_ok=True)
+            render_clip(img,clip,w,h,sec,i)
+        if not valid_audio(padded):
+            padded.unlink(missing_ok=True)
+            pad_audio(voice,padded,sec)
+        if not valid_audio(padded): raise RuntimeError(f"scene {i+1}: padded narration is invalid")
         starts.append(cursor); ads.append(ad); cursor+=sec; clips.append(clip); wavs.append(padded)
         print(f"[vidnest] scene {i+1}/{len(scenes)} complete · voice {ad:.2f}s")
     (work/"vlist.txt").write_text("".join(f"file '{p.name}'\n" for p in clips))
